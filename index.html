@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Книжная полка</title>
+<meta name="description" content="Онлайн-читалка PDF: книги на полке, закладки и место, где вы остановились.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Golos+Text:wght@400;500;600&display=swap">
+<style>
+/* VOICE: quiet personal library, calm and bookish.
+   IDEA: a shelf of real covers; the reader is a single page on a lit desk.
+   PICTURE: grid of book covers rendered from each PDF's first page; empty state draws a bare shelf.
+   COLOUR and TYPE: deep bottle-green accent on a pale sage paper; Literata for titles, Golos Text for UI.
+   LAYOUT: one column up to 880px: header with add button, "continue" card, cover grid; reader is full screen. */
+:root{
+  --paper:#F1F3EE; --card:#FBFCF9; --ink:#1C2321; --muted:#5E6964; --line:#D6DBD3;
+  --accent:#2D5B4E; --accent-ink:#FFFFFF; --accent-soft:#DCE8E2; --mark:#B8862A; --danger:#A33A2E;
+  --page:#E9ECE6; --shelf:#C9CFC6;
+  --f-read:"Literata","PT Serif",Georgia,serif;
+  --f-ui:"Golos Text","Segoe UI",system-ui,-apple-system,sans-serif;
+  padding-top:env(safe-area-inset-top,0px); padding-bottom:env(safe-area-inset-bottom,0px);
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --paper:#121614; --card:#1A201D; --ink:#E2E6DF; --muted:#9AA59F; --line:#2B3330;
+  --accent:#86BCA8; --accent-ink:#0E1311; --accent-soft:#22332D; --mark:#DDB257; --danger:#E0897D;
+  --page:#0E1210; --shelf:#2A322E; color-scheme:dark }}
+:root[data-theme="dark"]{
+  --paper:#121614; --card:#1A201D; --ink:#E2E6DF; --muted:#9AA59F; --line:#2B3330;
+  --accent:#86BCA8; --accent-ink:#0E1311; --accent-soft:#22332D; --mark:#DDB257; --danger:#E0897D;
+  --page:#0E1210; --shelf:#2A322E; color-scheme:dark }
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--f-ui);font-size:15px;line-height:1.45}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,a:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+
+.wrap{max-width:880px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:22px 56px;display:flex;flex-direction:column;gap:28px}
+header.top{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+header.top h1{font-family:var(--f-read);font-weight:600;font-size:32px;line-height:1.05;margin:0;letter-spacing:-.01em}
+header.top .sub{color:var(--muted);font-size:13px;margin-top:6px;font-variant-numeric:tabular-nums}
+
+.btn{border:0;border-radius:999px;min-height:44px;padding:10px 20px;background:var(--accent);color:var(--accent-ink);font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-size:15px;white-space:nowrap}
+.btn:hover{filter:brightness(1.06)}
+.btn.ghost{background:transparent;color:var(--accent);box-shadow:inset 0 0 0 1px var(--line);font-weight:500}
+.btn.small{min-height:36px;padding:6px 14px;font-size:14px}
+.btn.danger{background:var(--danger);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.btn svg{width:18px;height:18px;stroke:currentColor;fill:none;stroke-width:2.2;stroke-linecap:round}
+
+.local{font-size:13px;color:var(--muted);display:flex;gap:8px;align-items:flex-start;line-height:1.4}
+.local svg{flex:none;width:16px;height:16px;margin-top:2px;stroke:var(--muted);fill:none;stroke-width:1.8}
+.banner{background:var(--accent-soft);border-radius:12px;padding:12px 14px;font-size:14px}
+.banner.warn{background:color-mix(in srgb,var(--danger) 14%,var(--card))}
+
+/* continue card */
+.hero{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:grid;grid-template-columns:96px minmax(0,1fr);gap:18px;align-items:center}
+.hero .eyebrow{font-size:12px;color:var(--muted);font-weight:500}
+.hero h2{font-family:var(--f-read);font-size:22px;line-height:1.2;margin:4px 0 2px;text-wrap:balance;overflow-wrap:anywhere}
+.hero .author{color:var(--muted);font-size:14px}
+.hero .meta{display:flex;flex-direction:column;gap:10px;min-width:0}
+.hero .row2{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+
+.cover{position:relative;width:100%;aspect-ratio:2/3;max-width:100%;border-radius:3px 6px 6px 3px;overflow:hidden;background:var(--shelf);box-shadow:0 1px 2px rgba(0,0,0,.12),0 6px 14px -6px rgba(0,0,0,.25)}
+.cover img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;max-width:none}
+.cover::after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.18),rgba(0,0,0,0) 7%,rgba(255,255,255,.08) 9%,rgba(0,0,0,0) 14%);pointer-events:none}
+.cover .ph{position:absolute;inset:0;display:flex;align-items:flex-end;padding:10px;color:#fff;font-family:var(--f-read);font-size:13px;line-height:1.15;overflow-wrap:anywhere}
+
+.bar{height:4px;border-radius:2px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.prog{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+section.shelf h3{font-size:13px;color:var(--muted);margin:0 0 12px;font-weight:600;display:flex;gap:8px}
+section.shelf h3 span{font-variant-numeric:tabular-nums;font-weight:400}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:22px 18px}
+.bk{display:flex;flex-direction:column;gap:4px;min-width:0}
+.book{display:flex;flex-direction:column;gap:8px;min-width:0;background:none;border:0;padding:0;text-align:left}
+.book .t{font-family:var(--f-read);font-size:15px;line-height:1.25;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.book .a{font-size:12px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.book:hover .cover{transform:translateY(-2px)}
+@media (prefers-reduced-motion:no-preference){.book .cover{transition:transform .15s ease}}
+.bk .more{align-self:flex-start;border:0;background:none;color:var(--muted);font-size:12px;padding:2px 0;text-decoration:underline;text-underline-offset:2px}
+
+/* empty state */
+.empty{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:28px 22px 24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:24px;align-items:center}
+.empty h2{font-family:var(--f-read);font-size:26px;line-height:1.15;margin:0 0 8px;text-wrap:balance}
+.empty p{margin:0 0 18px;color:var(--muted);max-width:44ch}
+.empty .steps{display:flex;flex-direction:column;gap:6px;margin:16px 0 0;padding:0;list-style:none;font-size:13px;color:var(--muted)}
+.empty .steps li::before{content:"— ";color:var(--accent)}
+.bare{position:relative;height:200px}
+.bare .plank{position:absolute;left:0;right:0;height:12px;background:var(--shelf);border-radius:2px;box-shadow:0 6px 10px -6px rgba(0,0,0,.35)}
+.bare .spines{position:absolute;left:8%;display:flex;align-items:flex-end;gap:5px}
+.bare .sp{width:18px;border-radius:2px 2px 0 0;border:1.5px dashed var(--line);background:transparent}
+.bare .lean{transform-origin:bottom left;transform:rotate(12deg)}
+@media (max-width:600px){.empty{grid-template-columns:1fr}.bare{height:150px;order:-1}}
+
+.drop{position:fixed;inset:0;z-index:40;background:color-mix(in srgb,var(--accent) 22%,transparent);display:grid;place-items:center;pointer-events:none}
+.drop div{background:var(--card);border:2px dashed var(--accent);border-radius:18px;padding:28px 32px;font-family:var(--f-read);font-size:20px}
+
+/* reader */
+.reader{position:fixed;inset:0;background:var(--page);display:grid;grid-template-rows:auto minmax(0,1fr) auto;z-index:5;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+.rbar{display:flex;align-items:center;gap:4px;padding:6px max(10px,env(safe-area-inset-right,0px)) 6px max(10px,env(safe-area-inset-left,0px));border-bottom:1px solid var(--line);background:var(--card);min-width:0}
+.rbar .rt{flex:1;min-width:0;text-align:center;font-size:13px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding:0 6px}
+.ibtn{border:0;background:transparent;width:44px;height:44px;border-radius:10px;display:grid;place-items:center;flex:none;color:var(--ink)}
+.ibtn:hover{background:var(--accent-soft)}
+.ibtn svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.ibtn.on svg{fill:var(--mark);stroke:var(--mark)}
+.ibtn.txt{font-size:15px;font-weight:600;width:40px}
+.rpage{overflow:auto;-webkit-overflow-scrolling:touch;padding:16px max(12px,env(safe-area-inset-right,0px)) 24px max(12px,env(safe-area-inset-left,0px));outline:none}
+.sheetwrap{margin:0 auto;width:min(100%, calc(var(--zoom,1) * 820px))}
+.sheetwrap.wide{width:calc(var(--zoom,1) * 820px);max-width:none}
+.sheetwrap canvas{display:block;width:100%;height:auto;background:#fff;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.14),0 0 0 1px var(--line)}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .sheetwrap canvas{filter:brightness(.9)}}
+:root[data-theme="dark"] .sheetwrap canvas{filter:brightness(.9)}
+.msg{color:var(--muted);text-align:center;padding:48px 16px;font-size:14px}
+.msg .btn{margin-top:14px}
+.rfoot{border-top:1px solid var(--line);background:var(--card);padding:8px max(12px,env(safe-area-inset-right,0px)) 10px max(12px,env(safe-area-inset-left,0px));display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.rfoot .mid{display:flex;flex-direction:column;gap:2px;min-width:0}
+.rfoot input[type=range]{width:100%;accent-color:var(--accent);height:28px}
+.rfoot .pn{text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.turn{border:0;background:var(--accent-soft);color:var(--accent);width:48px;height:48px;border-radius:50%;display:grid;place-items:center}
+.turn svg{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.turn:disabled{opacity:.35;cursor:default}
+
+/* sheets */
+.scrim{position:fixed;inset:0;background:rgba(10,14,12,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--card);color:var(--ink);width:100%;max-width:560px;max-height:86%;overflow-y:auto;border-radius:18px 18px 0 0;padding:20px max(18px,env(safe-area-inset-right,0px)) calc(20px + env(safe-area-inset-bottom,0px)) max(18px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:14px}
+@media (min-width:640px){.scrim{align-items:center}.sheet{border-radius:18px}}
+.sheet h2{font-family:var(--f-read);font-size:21px;margin:0}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{font-size:13px;color:var(--muted);font-weight:500}
+.field input{font:inherit;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink);min-height:44px}
+.actions{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}
+.actions.split{justify-content:space-between}
+.note{font-size:13px;color:var(--muted)}
+.err{color:var(--danger);font-size:13px}
+.jobs{display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.job{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;padding:10px 0;border-bottom:1px solid var(--line);font-size:14px}
+.job .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.job .s{color:var(--muted);font-size:13px;white-space:nowrap}
+.job .s.ok{color:var(--accent)}
+.job .s.bad{color:var(--danger);white-space:normal;text-align:right;max-width:22ch}
+.toc{display:flex;flex-direction:column}
+.toc button{border:0;background:none;text-align:left;padding:10px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:12px;font-family:var(--f-read);font-size:15px;min-height:44px}
+.toc button.sub{padding-left:16px;font-size:14px;color:var(--muted)}
+.toc button span:last-child{color:var(--muted);font-family:var(--f-ui);font-size:12px;font-variant-numeric:tabular-nums;flex:none}
+.toc button.here{color:var(--accent);font-weight:600}
+.tabs{display:flex;gap:6px}
+.tabs button{border:0;border-radius:999px;padding:8px 14px;min-height:40px;background:transparent;box-shadow:inset 0 0 0 1px var(--line);font-size:14px}
+.tabs button[aria-selected=true]{background:var(--accent);color:var(--accent-ink);box-shadow:none}
+.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom,0px));background:var(--ink);color:var(--paper);padding:10px 18px;border-radius:999px;font-size:14px;z-index:30;max-width:calc(100% - 32px)}
+@media (max-width:520px){header.top h1{font-size:28px}.hero{grid-template-columns:72px minmax(0,1fr);gap:14px}.grid{grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:18px 14px}.rbar .rt{display:none}}
+.tags{display:flex;align-items:center;gap:8px}
+.tag{font-size:11px;font-weight:600;color:var(--accent);background:var(--accent-soft);border-radius:999px;padding:2px 8px}
+.miss{font-size:12px;color:var(--danger);line-height:1.3}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+</head>
+<body>
+<div id="app"><div class="wrap"><header class="top"><div><h1>Полка</h1><div class="sub">Открываю библиотеку…</div></div></header></div></div>
+<input type="file" id="file" accept=".pdf,application/pdf" multiple hidden>
+<div id="sheet"></div>
+<div id="drop" class="drop" hidden><div>Отпустите, чтобы добавить PDF</div></div>
+<div id="toast" class="toast" role="status" hidden></div>
+<script>
+{
+"use strict";
+/* =====================================================================
+   КНИГИ НА ПОЛКЕ
+   Положите PDF-файлы в ту же папку, что и index.html, и перечислите их здесь.
+   id — короткое имя латиницей без пробелов: по нему сохраняется прогресс.
+   Если поменять id, прогресс этой книги начнётся заново.
+   ===================================================================== */
+const LIBRARY = [
+  // Пример: { id: "book1", file: "./book1.pdf", title: "Название", author: "Автор" },
+];
+
+/* PDF.js: основной адрес и запасной */
+const PDFJS_VERSION = "3.11.174";
+const PDFJS_CDNS = [
+  `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${PDFJS_VERSION}/`,
+  `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/`,
+];
+
+/* ---------- helpers ---------- */
+const $ = id => document.getElementById(id);
+const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ls = {
+  get(k, d){ try{ const v = localStorage.getItem(k); return v == null ? d : v; }catch(e){ return d; } },
+  set(k, v){ try{ localStorage.setItem(k, v); return true; }catch(e){ return false; } },
+  del(k){ try{ localStorage.removeItem(k); }catch(e){} },
+  json(k, d){ try{ const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+};
+const fmtMB = b => b >= 1e9 ? (b/1e9).toFixed(1).replace('.', ',') + ' ГБ' : Math.max(0.1, b/1e6).toFixed(b < 1e7 ? 1 : 0).replace('.', ',') + ' МБ';
+function toast(msg){ const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.t); toast.t = setTimeout(() => t.hidden = true, 2800); }
+function plural(n, a, b, c){ const m10 = n % 10, m100 = n % 100; return m10 === 1 && m100 !== 11 ? a : (m10 >= 2 && m10 <= 4 && (m100 < 10 || m100 >= 20) ? b : c); }
+const safeId = s => String(s).replace(/[^A-Za-z0-9_-]/g, '_');
+
+/* ---------- progress: localStorage, one key per book ---------- */
+const PKEY = id => `polka:progress:${id}`;
+const MKEY = id => `polka:meta:${id}`;          // cached pages + cover for site books
+function loadProgress(id){
+  const p = ls.json(PKEY(id), {});
+  return { page: Number.isInteger(p.page) ? p.page : 0, bookmarks: Array.isArray(p.bookmarks) ? p.bookmarks.filter(Number.isInteger) : [], lastReadAt: p.lastReadAt || 0, finished: !!p.finished };
+}
+function saveProgress(b){
+  ls.set(PKEY(b.id), JSON.stringify({ page: b.page, bookmarks: b.bookmarks, lastReadAt: b.lastReadAt, finished: b.finished }));
+}
+
+/* ---------- user books: IndexedDB ---------- */
+const DB_NAME = 'polka-user-books', DB_VER = 1;
+const mem = { books: new Map(), files: new Map() };
+let idb = null;
+function openIDB(){
+  return new Promise((res, rej) => {
+    let rq;
+    try{ rq = indexedDB.open(DB_NAME, DB_VER); }catch(e){ return rej(e); }
+    rq.onupgradeneeded = () => {
+      const d = rq.result;
+      if(!d.objectStoreNames.contains('books')) d.createObjectStore('books', {keyPath:'id'});
+      if(!d.objectStoreNames.contains('files')) d.createObjectStore('files', {keyPath:'id'});
+    };
+    rq.onsuccess = () => res(rq.result);
+    rq.onerror = () => rej(rq.error);
+    rq.onblocked = () => rej(new Error('blocked'));
+    setTimeout(() => rej(new Error('timeout')), 6000);
+  });
+}
+function tx(storeName, mode, fn){
+  return new Promise((res, rej) => {
+    const t = idb.transaction(storeName, mode); const s = t.objectStore(storeName);
+    let out; const r = fn(s);
+    if(r) r.onsuccess = () => { out = r.result; };
+    t.oncomplete = () => res(out);
+    t.onerror = () => rej(t.error); t.onabort = () => rej(t.error || new Error('abort'));
+  });
+}
+const userStore = {
+  async all(){ return idb ? tx('books','readonly', s => s.getAll()) : [...mem.books.values()]; },
+  async put(m){ if(idb) return tx('books','readwrite', s => s.put(m)); mem.books.set(m.id, m); },
+  async del(id){ if(idb){ await tx('books','readwrite', s => s.delete(id)); return tx('files','readwrite', s => s.delete(id)); } mem.books.delete(id); mem.files.delete(id); },
+  async putFile(id, blob){ if(idb) return tx('files','readwrite', s => s.put({id, blob})); mem.files.set(id, blob); },
+  async getFile(id){ if(idb){ const r = await tx('files','readonly', s => s.get(id)); return r && r.blob; } return mem.files.get(id); }
+};
+
+/* ---------- PDF.js ---------- */
+let pdfLibPromise = null;
+function loadScript(src){ return new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = rej; document.head.appendChild(s); }); }
+function pdfLib(){
+  if(pdfLibPromise) return pdfLibPromise;
+  pdfLibPromise = (async () => {
+    let base = null;
+    if(window.pdfjsLib) base = PDFJS_CDNS[0];
+    else {
+      for(const cdn of PDFJS_CDNS.slice(1)){ try{ await loadScript(cdn + 'pdf.min.js'); if(window.pdfjsLib){ base = cdn; break; } }catch(e){} }
+    }
+    const lib = window.pdfjsLib;
+    if(!lib) throw new Error('nolib');
+    lib.GlobalWorkerOptions.workerSrc = base + 'pdf.worker.min.js';
+    return lib;
+  })();
+  pdfLibPromise.catch(() => { pdfLibPromise = null; });
+  return pdfLibPromise;
+}
+async function openPdf(book){
+  const lib = await pdfLib();
+  if(book.kind === 'site'){
+    return lib.getDocument({ url: new URL(book.file, location.href).href, isEvalSupported:false, disableAutoFetch:true }).promise;
+  }
+  const blob = await userStore.getFile(book.id);
+  if(!blob) throw new Error('nofile');
+  return lib.getDocument({ data: new Uint8Array(await blob.arrayBuffer()), isEvalSupported:false }).promise;
+}
+function pdfError(e, book){
+  const m = e && (e.message || '');
+  if(m === 'nolib') return 'Не загрузился модуль чтения PDF. Проверьте интернет и обновите страницу.';
+  if(m === 'nofile') return 'Файл этой книги не найден в браузере. Удалите её с полки и загрузите заново.';
+  if(e && e.name === 'PasswordException') return 'Этот PDF защищён паролем.';
+  if(book && book.kind === 'site'){
+    if(location.protocol === 'file:') return 'Страница открыта как файл с диска, и браузер не даёт ей читать соседние PDF. Откройте её через веб-сервер или после публикации на сайте.';
+    if(e && (e.name === 'MissingPDFException' || /404|Missing PDF/i.test(m))) return `Файл ${book.file} не найден рядом со страницей.`;
+  }
+  return 'Не получилось открыть этот PDF.';
+}
+
+/* ---------- state ---------- */
+const S = { ready:false, persistent:true, books:[], open:null, pdf:null, page:0, sheet:null, tocTab:'toc', jobs:null, edit:null, confirmDel:false, loadErr:null, usage:null };
+let zoom = parseFloat(ls.get('polka:zoom', '1')) || 1;
+
+function siteBooks(){
+  return LIBRARY.filter(b => b && b.file).map(b => {
+    const id = 'site-' + safeId(b.id || b.file);
+    const meta = ls.json(MKEY(id), {});
+    return Object.assign({ id, kind:'site', file:b.file, title:b.title || b.file, author:b.author || '', pages: meta.pages || 0, cover: meta.cover || '', missing:false, toc:null }, loadProgress(id));
+  });
+}
+async function userBooks(){
+  let rows = [];
+  try{ rows = await userStore.all(); }catch(e){}
+  return rows.map(m => Object.assign({}, m, { kind:'user' }, loadProgress(m.id)));
+}
+
+/* ---------- boot ---------- */
+async function boot(){
+  try{ idb = await openIDB(); }catch(e){ idb = null; S.persistent = false; }
+  S.books = [...siteBooks(), ...(await userBooks())];
+  S.ready = true;
+  routeFromHash();
+  updateUsage();
+  pdfLib().then(fillSiteMeta).catch(() => {});
+}
+async function updateUsage(){
+  try{ S.usage = await navigator.storage.estimate(); if(!S.open) renderShelf(); }catch(e){}
+}
+/* covers and page counts for site books, fetched one by one and cached */
+async function fillSiteMeta(){
+  for(const b of S.books.filter(x => x.kind === 'site' && (!x.cover || !x.pages))){
+    let pdf = null;
+    try{
+      pdf = await openPdf(b);
+      b.pages = pdf.numPages;
+      b.cover = await makeCover(pdf);
+      ls.set(MKEY(b.id), JSON.stringify({ pages: b.pages, cover: b.cover })) || ls.set(MKEY(b.id), JSON.stringify({ pages: b.pages }));
+      b.missing = false;
+    }catch(e){ b.missing = pdfError(e, b); }
+    finally{ if(pdf) try{ pdf.destroy(); }catch(_){} }
+    if(!S.open) renderShelf();
+  }
+}
+
+/* ---------- shelf ---------- */
+function pct(b){ return b.pages ? Math.round(((b.page || 0) + 1) / b.pages * 100) : 0; }
+function hue(str){ let h = 0; for(const c of String(str)) h = (h * 31 + c.charCodeAt(0)) % 360; return h; }
+function coverHTML(b){
+  if(b.cover) return `<div class="cover"><img src="${esc(b.cover)}" alt=""></div>`;
+  const h = hue(b.title);
+  return `<div class="cover" style="background:linear-gradient(160deg,hsl(${h} 30% 40%),hsl(${(h+25)%360} 36% 24%))"><div class="ph">${esc(b.title)}</div></div>`;
+}
+const progText = b => b.finished ? 'Прочитано' : b.pages ? `стр. ${(b.page || 0) + 1} из ${b.pages}` : (b.page ? `стр. ${b.page + 1}` : 'Не начата');
+const ICON_PLUS = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
+const addBtn = (cls = '') => `<button class="btn ${cls}" data-act="add">${ICON_PLUS}Добавить свою книгу (PDF)</button>`;
+
+function renderShelf(){
+  if(S.open || !S.ready) return;
+  document.title = 'Книжная полка';
+  const reading = S.books.filter(b => !b.finished && b.lastReadAt).sort((a, c) => c.lastReadAt - a.lastReadAt);
+  const unread = S.books.filter(b => !b.finished && !b.lastReadAt).sort((a, c) => (c.addedAt || 0) - (a.addedAt || 0));
+  const done = S.books.filter(b => b.finished).sort((a, c) => (c.lastReadAt || 0) - (a.lastReadAt || 0));
+  const n = S.books.length;
+  const own = S.books.filter(b => b.kind === 'user').length;
+  const used = own && S.usage && S.usage.usage ? ` · ваши файлы занимают ${fmtMB(S.usage.usage)}` : '';
+  let h = `<div class="wrap"><header class="top"><div><h1>Полка</h1><div class="sub">${n ? `${n} ${plural(n,'книга','книги','книг')} · ${reading.length} читаю · ${done.length} прочитано${used}` : 'Библиотека PDF'}</div></div>${addBtn()}</header>`;
+  if(!S.persistent) h += `<div class="banner warn">Этот браузер не разрешает сохранять файлы (например, в приватном окне). Свои книги можно читать, но после закрытия вкладки они пропадут.</div>`;
+  if(!n){
+    h += `<div class="empty"><div><h2>Полка пока пустая</h2><p>Добавьте книгу в PDF со своего устройства. Страница, на которой вы остановились, и закладки сохранятся в этом браузере.</p>${addBtn()}
+      <ul class="steps"><li>Можно выбрать сразу несколько файлов</li><li>Или перетащите PDF прямо на эту страницу</li></ul></div>
+      <div class="bare" aria-hidden="true">
+        <div class="spines" style="bottom:calc(50% + 12px)"><div class="sp" style="height:74px"></div><div class="sp" style="height:88px;width:22px"></div><div class="sp" style="height:66px"></div><div class="sp lean" style="height:80px"></div></div>
+        <div class="plank" style="bottom:50%"></div>
+        <div class="spines" style="bottom:12px;left:52%"><div class="sp" style="height:60px;width:24px"></div><div class="sp" style="height:70px"></div></div>
+        <div class="plank" style="bottom:0"></div>
+      </div></div></div>`;
+    $('app').innerHTML = h; return;
+  }
+  const cur = reading[0];
+  if(cur){
+    h += `<div class="hero">${coverHTML(cur)}<div class="meta"><div><div class="eyebrow">Продолжить чтение</div><h2>${esc(cur.title)}</h2>${cur.author ? `<div class="author">${esc(cur.author)}</div>` : ''}</div>
+      <div class="bar"><i style="width:${pct(cur)}%"></i></div>
+      <div class="row2"><span class="prog">${progText(cur)}${cur.pages ? ` · ${pct(cur)}%` : ''}</span><button class="btn small" data-read="${esc(cur.id)}">Читать</button></div></div></div>`;
+  }
+  const grid = (title, arr) => !arr.length ? '' : `<section class="shelf"><h3>${title} <span>${arr.length}</span></h3><div class="grid">${arr.map(b => `
+    <div class="bk"><button class="book" data-read="${esc(b.id)}" aria-label="Открыть «${esc(b.title)}»">${coverHTML(b)}<span class="t">${esc(b.title)}</span>${b.author ? `<span class="a">${esc(b.author)}</span>` : ''}
+      <span class="bar"><i style="width:${b.finished ? 100 : pct(b)}%"></i></span><span class="prog">${progText(b)}${(b.bookmarks || []).length ? ` · закладок: ${b.bookmarks.length}` : ''}</span></button>
+      ${b.missing ? `<span class="miss">${esc(b.missing)}</span>` : ''}
+      <span class="tags">${b.kind === 'user' ? '<span class="tag">Ваша</span>' : ''}<button class="more" data-edit="${esc(b.id)}">${b.kind === 'user' ? 'Изменить' : 'Настроить'}</button></span></div>`).join('')}</div></section>`;
+  h += grid('Читаю', reading) + grid('На полке', unread) + grid('Прочитано', done);
+  h += `<div class="local"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg><span>Прогресс и закладки хранятся только в этом браузере. Книги, которые вы добавляете сами, тоже остаются на вашем устройстве и никуда не загружаются.</span></div></div>`;
+  $('app').innerHTML = h;
+}
+
+/* ---------- adding user books ---------- */
+function cleanName(name){
+  return name.replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').replace(/\s*-\s*/g, ' — ').replace(/\s+/g, ' ').trim() || 'Без названия';
+}
+function goodMetaTitle(t){
+  if(!t) return false; t = t.trim();
+  return t.length > 2 && t.length < 160 && !/\.(pdf|docx?|indd|txt)$/i.test(t) && !/^(untitled|microsoft word|без имени|document|title)/i.test(t);
+}
+async function makeCover(pdf){
+  try{
+    const page = await pdf.getPage(1);
+    const v = page.getViewport({scale:1});
+    const vp = page.getViewport({scale: 260 / v.width});
+    const c = document.createElement('canvas'); c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    await page.render({canvasContext:ctx, viewport:vp}).promise;
+    return c.toDataURL('image/jpeg', 0.75);
+  }catch(e){ return ''; }
+}
+async function readOutline(pdf){
+  try{
+    const ol = await pdf.getOutline(); if(!ol || !ol.length) return [];
+    const out = [];
+    const walk = async (items, d) => {
+      for(const o of items){
+        if(out.length >= 400) return;
+        try{
+          let dest = o.dest; if(typeof dest === 'string') dest = await pdf.getDestination(dest);
+          if(Array.isArray(dest) && dest[0] != null){
+            const p = typeof dest[0] === 'number' ? dest[0] : await pdf.getPageIndex(dest[0]);
+            out.push({t: String(o.title || '').trim() || 'Без названия', p, d});
+          }
+        }catch(e){}
+        if(o.items && o.items.length && d < 1) await walk(o.items, d + 1);
+      }
+    };
+    await walk(ol, 0);
+    return out;
+  }catch(e){ return []; }
+}
+const newId = () => 'u' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+
+async function addFiles(list){
+  const files = [...list];
+  if(!files.length) return;
+  if(navigator.storage && navigator.storage.persist){ try{ await navigator.storage.persist(); }catch(e){} }
+  S.jobs = files.map(f => ({name:f.name, state:'wait', msg:'В очереди'}));
+  S.sheet = 'jobs'; renderSheet();
+  let added = 0, lastId = null;
+  for(let i = 0; i < files.length; i++){
+    const f = files[i], j = S.jobs[i];
+    j.state = 'work'; j.msg = 'Читаю…'; renderSheet();
+    try{
+      if(!(/\.pdf$/i.test(f.name) || f.type === 'application/pdf')) throw new Error('Это не PDF-файл');
+      const head = new Uint8Array(await f.slice(0, 1024).arrayBuffer());
+      if(!String.fromCharCode(...head).includes('%PDF')) throw new Error('Файл повреждён или это не PDF');
+      let pdf;
+      try{ const lib = await pdfLib(); pdf = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported:false }).promise; }
+      catch(e){ throw new Error(pdfError(e).replace(/\.$/, '')); }
+      let meta = {}; try{ meta = (await pdf.getMetadata()).info || {}; }catch(e){}
+      const m = {
+        id: newId(), title: goodMetaTitle(meta.Title) ? meta.Title.trim() : cleanName(f.name),
+        author: (meta.Author || '').trim().slice(0, 120), pages: pdf.numPages, toc: await readOutline(pdf),
+        cover: await makeCover(pdf), size: f.size, fileName: f.name, addedAt: Date.now() + i
+      };
+      pdf.destroy();
+      j.msg = 'Сохраняю…'; renderSheet();
+      try{ await userStore.putFile(m.id, f); await userStore.put(m); }
+      catch(e){
+        try{ await userStore.del(m.id); }catch(_){}
+        if(e && (e.name === 'QuotaExceededError' || /quota/i.test(e.message || ''))) throw new Error('В браузере закончилось место для книг');
+        throw new Error('Не удалось сохранить книгу в браузере');
+      }
+      S.books.push(Object.assign({}, m, { kind:'user' }, loadProgress(m.id)));
+      added++; lastId = m.id;
+      j.state = 'ok'; j.msg = `${m.pages} стр.`;
+    }catch(e){ j.state = 'bad'; j.msg = e.message || 'Ошибка'; }
+    renderSheet();
+  }
+  S.jobs.done = true; S.jobs.lastId = added === 1 ? lastId : null; renderSheet();
+  renderShelf(); updateUsage();
+}
+
+/* ---------- sheets ---------- */
+function renderSheet(){
+  const host = $('sheet');
+  if(!S.sheet){ host.innerHTML = ''; return; }
+  let inner = '';
+  if(S.sheet === 'jobs'){
+    const J = S.jobs, ok = J.filter(j => j.state === 'ok').length;
+    inner = `<h2>${J.done ? (ok ? `Добавлено: ${ok} из ${J.length}` : 'Не получилось добавить') : 'Добавляю книги…'}</h2>
+      <div class="jobs">${J.map(j => `<div class="job"><span class="n">${esc(j.name)}</span><span class="s ${j.state === 'ok' ? 'ok' : j.state === 'bad' ? 'bad' : ''}">${esc(j.msg)}</span></div>`).join('')}</div>
+      ${J.done ? `<div class="actions">${J.lastId ? `<button class="btn ghost" data-close="1">На полку</button><button class="btn" data-read="${esc(J.lastId)}">Начать читать</button>` : `<button class="btn" data-close="1">Готово</button>`}</div>` : `<p class="note">Не закрывайте вкладку, пока книги сохраняются.</p>`}`;
+  } else if(S.sheet === 'edit'){
+    const b = S.books.find(x => x.id === S.edit); if(!b){ S.sheet = null; host.innerHTML = ''; return; }
+    const own = b.kind === 'user';
+    const fields = own
+      ? `<div class="field"><label for="e-title">Название</label><input id="e-title" value="${esc(b.title)}" autocomplete="off"></div>
+         <div class="field"><label for="e-author">Автор</label><input id="e-author" value="${esc(b.author || '')}" autocomplete="off"></div>
+         <p class="note">${esc(b.fileName || '')} · ${b.pages} стр.${b.size ? ' · ' + fmtMB(b.size) : ''}</p>`
+      : `<p><strong>${esc(b.title)}</strong>${b.author ? '<br>' + esc(b.author) : ''}</p><p class="note">${esc(progText(b))}${(b.bookmarks || []).length ? ' · закладок: ' + b.bookmarks.length : ''}</p>`;
+    let actions;
+    if(S.confirmDel === 'del') actions = `<div class="banner warn">Удалить «${esc(b.title)}» из браузера вместе с закладками? Вернуть её можно будет, только загрузив файл заново.</div><div class="actions"><button class="btn ghost" data-act="cancel">Отмена</button><button class="btn danger" data-act="del-yes">Удалить</button></div>`;
+    else if(S.confirmDel === 'reset') actions = `<div class="banner warn">Начать «${esc(b.title)}» с первой страницы и убрать все закладки?</div><div class="actions"><button class="btn ghost" data-act="cancel">Отмена</button><button class="btn danger" data-act="reset-yes">Сбросить</button></div>`;
+    else actions = `<div class="actions split">${own ? `<button class="btn ghost" data-act="del">Удалить</button>` : `<button class="btn ghost" data-act="reset">Начать сначала</button>`}<span class="actions"><button class="btn ghost" data-act="finish">${b.finished ? 'Вернуть в «Читаю»' : 'Отметить прочитанной'}</button>${own ? `<button class="btn" data-act="save">Сохранить</button>` : `<button class="btn" data-close="1">Готово</button>`}</span></div>`;
+    inner = `<h2>Книга</h2>${fields}${actions}`;
+  } else if(S.sheet === 'toc'){
+    const b = S.open, tab = S.tocTab;
+    let list = '';
+    if(tab === 'toc'){
+      const ch = b.toc || [];
+      let hereIdx = -1; ch.forEach((c, i) => { if(c.p <= S.page) hereIdx = i; });
+      list = ch.length ? ch.map((c, i) => `<button data-go="${c.p}" class="${c.d ? 'sub' : ''} ${i === hereIdx ? 'here' : ''}"><span>${esc(c.t)}</span><span>${c.p + 1}</span></button>`).join('')
+        : `<p class="note">${b.toc ? 'В этом PDF нет встроенного оглавления. Переходите по страницам ползунком внизу.' : 'Читаю оглавление…'}</p>`;
+    } else {
+      const bm = b.bookmarks || [];
+      list = bm.length ? bm.map(p => { const c = (b.toc || []).filter(x => x.p <= p).pop(); return `<button data-go="${p}"><span>${esc(c ? c.t : 'Страница ' + (p + 1))}</span><span>стр. ${p + 1}</span></button>`; }).join('')
+        : `<p class="note">Закладок пока нет. Нажмите на флажок вверху, чтобы отметить страницу.</p>`;
+    }
+    inner = `<div class="tabs" role="tablist"><button role="tab" aria-selected="${tab === 'toc'}" data-tab="toc">Оглавление</button><button role="tab" aria-selected="${tab === 'bm'}" data-tab="bm">Закладки</button></div><div class="toc">${list}</div>`;
+  }
+  host.innerHTML = `<div class="scrim" data-scrim="1"><div class="sheet" role="dialog" aria-modal="true">${inner}</div></div>`;
+}
+function closeSheet(){ if(S.sheet === 'jobs' && S.jobs && !S.jobs.done) return; S.sheet = null; S.edit = null; S.confirmDel = false; renderSheet(); }
+
+/* ---------- reader ---------- */
+let renderSeq = 0, task = null, lastCanvas = null;
+async function openBook(id){
+  const b = S.books.find(x => x.id === id); if(!b) return;
+  S.sheet = null; renderSheet();
+  if(S.pdf){ try{ S.pdf.destroy(); }catch(e){} S.pdf = null; }
+  S.open = b; S.page = Math.max(0, b.pages ? Math.min(b.page || 0, b.pages - 1) : (b.page || 0)); S.loadErr = null; lastCanvas = null;
+  if(location.hash !== '#read-' + id) history.replaceState(null, '', '#read-' + id);
+  renderReader();
+  try{
+    const pdf = await openPdf(b);
+    if(S.open !== b){ pdf.destroy(); return; }
+    S.pdf = pdf;
+    b.pages = pdf.numPages; b.missing = false;
+    S.page = Math.min(S.page, b.pages - 1);
+    b.lastReadAt = Date.now(); saveNow();
+    renderReader();
+    if(!b.toc){ b.toc = await readOutline(pdf); if(S.sheet === 'toc') renderSheet(); }
+    if(b.kind === 'site' && !b.cover){ b.cover = await makeCover(pdf); ls.set(MKEY(b.id), JSON.stringify({ pages: b.pages, cover: b.cover })); }
+  }catch(e){
+    S.loadErr = pdfError(e, b);
+    if(b.kind === 'site') b.missing = S.loadErr;
+    renderReader();
+  }
+}
+function closeBook(){
+  saveNow();
+  if(S.pdf){ try{ S.pdf.destroy(); }catch(e){} }
+  S.pdf = null; S.open = null; S.sheet = null; renderSheet();
+  history.replaceState(null, '', location.pathname + location.search);
+  renderShelf(); updateUsage();
+}
+function routeFromHash(){
+  const m = location.hash.match(/^#read-([A-Za-z0-9_-]+)$/);
+  if(m && S.books.some(b => b.id === m[1])) openBook(m[1]); else { S.open = null; renderShelf(); }
+}
+function renderReader(){
+  const b = S.open; if(!b) return;
+  document.title = b.title;
+  const n = b.pages || 1;
+  const marked = (b.bookmarks || []).includes(S.page);
+  const body = S.loadErr ? `<div class="msg">${esc(S.loadErr)}<br><button class="btn ghost" data-act="back">К полке</button></div>`
+    : !S.pdf ? `<div class="msg">Открываю книгу…</div>`
+    : `<div class="sheetwrap${zoom > 1.001 ? ' wide' : ''}" id="pagehost"><div class="msg">Рисую страницу…</div></div>`;
+  $('app').innerHTML = `<div class="reader" style="--zoom:${zoom}">
+    <div class="rbar">
+      <button class="ibtn" data-act="back" aria-label="К полке"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <div class="rt">${esc(b.title)}${b.author ? ' · ' + esc(b.author) : ''}</div>
+      <button class="ibtn txt" data-act="zoom-out" aria-label="Уменьшить">−</button>
+      <button class="ibtn txt" data-act="zoom-in" aria-label="Увеличить">+</button>
+      <button class="ibtn" data-act="toc" aria-label="Оглавление и закладки"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h10"/></svg></button>
+      <button class="ibtn${marked ? ' on' : ''}" data-act="bm" aria-label="Закладка на этой странице" aria-pressed="${marked}"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg></button>
+    </div>
+    <div class="rpage" id="rpage" tabindex="-1">${body}</div>
+    <div class="rfoot">
+      <button class="turn" data-act="prev" aria-label="Предыдущая страница" ${S.page <= 0 || !S.pdf ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <div class="mid"><input type="range" id="slider" min="1" max="${n}" value="${S.page + 1}" aria-label="Страница" ${S.pdf ? '' : 'disabled'}><div class="pn" id="pn">стр. ${S.page + 1} из ${n} · ${Math.round((S.page + 1) / n * 100)}%</div></div>
+      <button class="turn" data-act="next" aria-label="Следующая страница" ${!S.pdf || S.page >= n - 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+    </div></div>`;
+  if(S.pdf){
+    const host = $('pagehost');
+    if(lastCanvas && lastCanvas.dataset.page == S.page && lastCanvas.dataset.zoom == zoom) host.replaceChildren(lastCanvas);
+    else drawPage();
+  }
+}
+async function drawPage(){
+  const host = $('pagehost'); if(!host || !S.pdf) return;
+  const seq = ++renderSeq, n = S.page;
+  try{
+    if(task){ try{ task.cancel(); }catch(e){} task = null; }
+    const page = await S.pdf.getPage(n + 1);
+    if(seq !== renderSeq) return;
+    const avail = Math.max(240, ($('rpage') ? $('rpage').clientWidth - 24 : 600));
+    const v1 = page.getViewport({scale:1});
+    const cssW = Math.min(avail, 820) * zoom;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+    const vp = page.getViewport({scale: cssW / v1.width * dpr});
+    const c = document.createElement('canvas');
+    c.width = Math.floor(vp.width); c.height = Math.floor(vp.height);
+    c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Страница ' + (n + 1));
+    c.dataset.page = n; c.dataset.zoom = zoom;
+    const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+    task = page.render({canvasContext:ctx, viewport:vp});
+    await task.promise; task = null;
+    if(seq !== renderSeq) return;
+    const h2 = $('pagehost'); if(!h2) return;
+    h2.replaceChildren(c); lastCanvas = c;
+    const rp = $('rpage'); if(rp) rp.scrollTop = 0;
+    if(n + 1 < S.pdf.numPages) S.pdf.getPage(n + 2).catch(() => {});
+  }catch(e){
+    if(e && e.name === 'RenderingCancelledException') return;
+    const h2 = $('pagehost'); if(h2) h2.innerHTML = '<div class="msg">Не удалось показать эту страницу.</div>';
+  }
+}
+let saveT = null;
+function saveSoon(){ clearTimeout(saveT); saveT = setTimeout(saveNow, 300); }
+function saveNow(){
+  clearTimeout(saveT);
+  const b = S.open; if(!b) return;
+  b.page = S.page; b.lastReadAt = Date.now();
+  if(b.pages && S.page >= b.pages - 1) b.finished = true;
+  saveProgress(b);
+}
+function go(p){
+  if(!S.pdf || !S.open) return;
+  p = Math.max(0, Math.min(S.open.pages - 1, p));
+  if(p === S.page) return;
+  S.page = p; renderReader(); saveSoon();
+}
+function toggleBookmark(){
+  const b = S.open; if(!b) return;
+  const bm = (b.bookmarks || []).slice(); const i = bm.indexOf(S.page);
+  if(i >= 0) bm.splice(i, 1); else bm.push(S.page);
+  b.bookmarks = bm.sort((x, y) => x - y);
+  saveProgress(b); renderReader();
+  toast(i >= 0 ? 'Закладка убрана' : `Страница ${S.page + 1} в закладках`);
+}
+function setZoom(z){
+  zoom = Math.max(0.6, Math.min(2.5, Math.round(z * 100) / 100));
+  ls.set('polka:zoom', String(zoom)); lastCanvas = null; renderReader();
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click', e => {
+  const t = e.target.closest('[data-act],[data-read],[data-edit],[data-go],[data-tab],[data-close],[data-scrim]');
+  if(!t) return;
+  if(t.dataset.scrim && e.target !== t) return;
+  const d = t.dataset, act = d.act;
+  if(d.scrim || d.close){ closeSheet(); renderShelf(); return; }
+  if(act === 'add'){ $('file').value = ''; $('file').click(); return; }
+  if(d.read){ openBook(d.read); return; }
+  if(d.edit){ S.edit = d.edit; S.confirmDel = false; S.sheet = 'edit'; renderSheet(); return; }
+  const eb = S.books.find(x => x.id === S.edit);
+  if(act === 'save' && eb){
+    eb.title = ($('e-title').value || '').trim() || eb.title; eb.author = ($('e-author').value || '').trim();
+    const { kind, page, bookmarks, lastReadAt, finished, missing, ...m } = eb;
+    userStore.put(m).then(() => toast('Сохранено')).catch(() => toast('Не удалось сохранить'));
+    closeSheet(); renderShelf(); return;
+  }
+  if(act === 'finish' && eb){
+    eb.finished = !eb.finished; if(!eb.finished && eb.pages && eb.page >= eb.pages - 1) eb.page = 0;
+    eb.lastReadAt = eb.lastReadAt || Date.now(); saveProgress(eb);
+    toast(eb.finished ? 'Отмечено как прочитанное' : 'Книга снова в «Читаю»'); closeSheet(); renderShelf(); return;
+  }
+  if(act === 'del' || act === 'reset'){ S.confirmDel = act; renderSheet(); return; }
+  if(act === 'cancel'){ S.confirmDel = false; renderSheet(); return; }
+  if(act === 'reset-yes' && eb){
+    Object.assign(eb, { page:0, bookmarks:[], finished:false, lastReadAt:0 }); ls.del(PKEY(eb.id));
+    toast('Прогресс сброшен'); closeSheet(); renderShelf(); return;
+  }
+  if(act === 'del-yes' && eb){
+    const id = eb.id;
+    userStore.del(id).then(() => { ls.del(PKEY(id)); S.books = S.books.filter(x => x.id !== id); closeSheet(); renderShelf(); updateUsage(); toast('Книга удалена'); }).catch(() => toast('Не удалось удалить книгу'));
+    return;
+  }
+  if(act === 'back'){ closeBook(); return; }
+  if(act === 'prev'){ go(S.page - 1); return; }
+  if(act === 'next'){ go(S.page + 1); return; }
+  if(act === 'bm'){ toggleBookmark(); return; }
+  if(act === 'toc'){ S.sheet = 'toc'; renderSheet(); return; }
+  if(act === 'zoom-in'){ setZoom(zoom + 0.15); return; }
+  if(act === 'zoom-out'){ setZoom(zoom - 0.15); return; }
+  if(d.tab){ S.tocTab = d.tab; renderSheet(); return; }
+  if(d.go != null){ S.sheet = null; renderSheet(); go(parseInt(d.go, 10)); return; }
+});
+$('file').addEventListener('change', () => { const f = $('file').files; if(f && f.length) addFiles(f); });
+document.addEventListener('input', e => {
+  if(e.target.id === 'slider' && S.open){ const v = +e.target.value, n = S.open.pages; $('pn').textContent = `стр. ${v} из ${n} · ${Math.round(v / n * 100)}%`; }
+});
+document.addEventListener('change', e => { if(e.target.id === 'slider') go(+e.target.value - 1); });
+document.addEventListener('keydown', e => {
+  if(e.key === 'Escape' && S.sheet){ closeSheet(); return; }
+  if(!S.open || S.sheet || /input|textarea/i.test(e.target.tagName || '')) return;
+  if(e.key === 'ArrowRight' || e.key === 'PageDown'){ go(S.page + 1); e.preventDefault(); }
+  else if(e.key === 'ArrowLeft' || e.key === 'PageUp'){ go(S.page - 1); e.preventDefault(); }
+  else if(e.key === 'Escape') closeBook();
+});
+let tx0 = 0, ty0 = 0;
+document.addEventListener('touchstart', e => { if(!S.open) return; const p = e.touches[0]; tx0 = p.clientX; ty0 = p.clientY; }, {passive:true});
+document.addEventListener('touchend', e => {
+  if(!S.open || S.sheet || zoom > 1.001 || !e.target.closest('.rpage')) return;
+  const p = e.changedTouches[0], dx = p.clientX - tx0, dy = p.clientY - ty0;
+  if(Math.abs(dx) > 60 && Math.abs(dy) < 50) go(S.page + (dx < 0 ? 1 : -1));
+}, {passive:true});
+let dragDepth = 0;
+document.addEventListener('dragenter', e => { if(S.open || ![...(e.dataTransfer && e.dataTransfer.types || [])].includes('Files')) return; dragDepth++; $('drop').hidden = false; });
+document.addEventListener('dragleave', () => { if(--dragDepth <= 0){ dragDepth = 0; $('drop').hidden = true; } });
+document.addEventListener('dragover', e => { if(!S.open) e.preventDefault(); });
+document.addEventListener('drop', e => { if(S.open) return; e.preventDefault(); dragDepth = 0; $('drop').hidden = true; const f = e.dataTransfer && e.dataTransfer.files; if(f && f.length) addFiles(f); });
+window.addEventListener('hashchange', () => { if(!location.hash && S.open) closeBook(); else if(!S.open) routeFromHash(); });
+window.addEventListener('pagehide', saveNow);
+document.addEventListener('visibilitychange', () => { if(document.visibilityState === 'hidden') saveNow(); });
+let rz = null;
+window.addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if(S.open && S.pdf){ lastCanvas = null; drawPage(); } }, 250); });
+
+boot();
+}
+</script>
+</body>
+</html>
